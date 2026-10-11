@@ -1,1 +1,4 @@
 * text=auto eol=lf
+
+# Mostrar Solidity como lenguaje principal en GitHub
+*.js linguist-detectable=false
