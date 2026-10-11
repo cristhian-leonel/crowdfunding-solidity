@@ -1,0 +1,21 @@
+{
+  "name": "crowdfunding-solidity",
+  "version": "1.0.0",
+  "description": "Smart contract de crowdfunding en Solidity con Hardhat",
+  "directories": {
+    "test": "test"
+  },
+  "scripts": {
+    "compile": "hardhat compile",
+    "test": "hardhat test",
+    "coverage": "hardhat coverage"
+  },
+  "keywords": [],
+  "author": "cristhian-leonel",
+  "license": "MIT",
+  "type": "commonjs",
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "hardhat": "^2.29.1"
+  }
+}

@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+/// @title Crowdfunding
+/// @notice Campaña de financiamiento colectivo con meta y fecha límite.
+///         Si se alcanza la meta, el creador retira los fondos.
+///         Si no se alcanza, cada aportante recupera su dinero.
+contract Crowdfunding {
+    // ---------- Errores personalizados (más baratos en gas que strings) ----------
+    error GoalMustBePositive();
+    error DurationMustBePositive();
+    error CampaignEnded();
+    error CampaignNotEnded();
+    error ZeroContribution();
+    error NotOwner();
+    error GoalNotReached();
+    error GoalReached();
+    error AlreadyWithdrawn();
+    error NothingToRefund();
+    error TransferFailed();
+
+    // ---------- Estado ----------
+    address public immutable owner;
+    uint256 public immutable goal;
+    uint256 public immutable deadline;
+
+    uint256 public totalRaised;
+    bool public withdrawn;
+
+    mapping(address => uint256) public contributions;
+
+    // ---------- Eventos ----------
+    event Contributed(address indexed contributor, uint256 amount);
+    event Withdrawn(address indexed owner, uint256 amount);
+    event Refunded(address indexed contributor, uint256 amount);
+
+    modifier onlyOwner() {
+        if (msg.sender != owner) revert NotOwner();
+        _;
+    }
+
+    /// @param goalWei Meta de la campaña en wei
+    /// @param durationSeconds Duración de la campaña en segundos
+    constructor(uint256 goalWei, uint256 durationSeconds) {
+        if (goalWei == 0) revert GoalMustBePositive();
+        if (durationSeconds == 0) revert DurationMustBePositive();
+
+        owner = msg.sender;
+        goal = goalWei;
+        deadline = block.timestamp + durationSeconds;
+    }
+
+    /// @notice Aportar ETH a la campaña mientras esté activa
+    function contribute() external payable {
+        if (block.timestamp >= deadline) revert CampaignEnded();
+        if (msg.value == 0) revert ZeroContribution();
+
+        contributions[msg.sender] += msg.value;
+        totalRaised += msg.value;
+
+        emit Contributed(msg.sender, msg.value);
+    }
+
+    /// @notice El creador retira los fondos si se alcanzó la meta
+    function withdraw() external onlyOwner {
+        if (block.timestamp < deadline) revert CampaignNotEnded();
+        if (totalRaised < goal) revert GoalNotReached();
+        if (withdrawn) revert AlreadyWithdrawn();
+
+        // Checks-Effects-Interactions: se actualiza el estado antes de transferir
+        withdrawn = true;
+        uint256 amount = address(this).balance;
+
+        (bool success, ) = payable(owner).call{value: amount}("");
+        if (!success) revert TransferFailed();
+
+        emit Withdrawn(owner, amount);
+    }
+
+    /// @notice Cada aportante recupera su dinero si no se alcanzó la meta
+    function refund() external {
+        if (block.timestamp < deadline) revert CampaignNotEnded();
+        if (totalRaised >= goal) revert GoalReached();
+
+        uint256 amount = contributions[msg.sender];
+        if (amount == 0) revert NothingToRefund();
+
+        // Se pone en cero antes de transferir para evitar reentrancy
+        contributions[msg.sender] = 0;
+
+        (bool success, ) = payable(msg.sender).call{value: amount}("");
+        if (!success) revert TransferFailed();
+
+        emit Refunded(msg.sender, amount);
+    }
+
+    /// @notice Segundos restantes de la campaña (0 si ya terminó)
+    function timeLeft() external view returns (uint256) {
+        if (block.timestamp >= deadline) return 0;
+        return deadline - block.timestamp;
+    }
+}
