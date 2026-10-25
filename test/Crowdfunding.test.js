@@ -145,6 +145,78 @@ describe("Crowdfunding", function () {
     });
   });
 
+  describe("cancel", function () {
+    it("el owner cancela antes de la fecha límite y emite evento", async function () {
+      const { crowdfunding, owner } = await loadFixture(deployFixture);
+
+      await expect(crowdfunding.cancel()).to.emit(crowdfunding, "Cancelled").withArgs(owner.address);
+      expect(await crowdfunding.cancelled()).to.equal(true);
+    });
+
+    it("solo el owner puede cancelar", async function () {
+      const { crowdfunding, alice } = await loadFixture(deployFixture);
+      await expect(crowdfunding.connect(alice).cancel()).to.be.revertedWithCustomError(crowdfunding, "NotOwner");
+    });
+
+    it("no permite cancelar después de la fecha límite", async function () {
+      const { crowdfunding } = await loadFixture(deployFixture);
+      await time.increase(DURATION);
+      await expect(crowdfunding.cancel()).to.be.revertedWithCustomError(crowdfunding, "CampaignEnded");
+    });
+
+    it("no permite cancelar dos veces", async function () {
+      const { crowdfunding } = await loadFixture(deployFixture);
+      await crowdfunding.cancel();
+      await expect(crowdfunding.cancel()).to.be.revertedWithCustomError(crowdfunding, "CampaignCancelled");
+    });
+
+    it("rechaza aportes después de cancelar", async function () {
+      const { crowdfunding, alice } = await loadFixture(deployFixture);
+      await crowdfunding.cancel();
+      await expect(
+        crowdfunding.connect(alice).contribute({ value: ethers.parseEther("1") })
+      ).to.be.revertedWithCustomError(crowdfunding, "CampaignCancelled");
+    });
+
+    it("permite reembolso inmediato sin esperar la fecha límite", async function () {
+      const { crowdfunding, alice } = await loadFixture(deployFixture);
+      const amount = ethers.parseEther("3");
+      await crowdfunding.connect(alice).contribute({ value: amount });
+      await crowdfunding.cancel();
+
+      await expect(crowdfunding.connect(alice).refund()).to.changeEtherBalances(
+        [alice, crowdfunding],
+        [amount, -amount]
+      );
+    });
+
+    it("permite reembolso aunque se haya alcanzado la meta", async function () {
+      const { crowdfunding, alice } = await loadFixture(deployFixture);
+      await crowdfunding.connect(alice).contribute({ value: GOAL });
+      await crowdfunding.cancel();
+      await time.increase(DURATION);
+
+      await expect(crowdfunding.connect(alice).refund()).to.changeEtherBalances(
+        [alice, crowdfunding],
+        [GOAL, -GOAL]
+      );
+    });
+
+    it("el owner no puede retirar una campaña cancelada", async function () {
+      const { crowdfunding, alice } = await loadFixture(deployFixture);
+      await crowdfunding.connect(alice).contribute({ value: GOAL });
+      await crowdfunding.cancel();
+      await time.increase(DURATION);
+      await expect(crowdfunding.withdraw()).to.be.revertedWithCustomError(crowdfunding, "CampaignCancelled");
+    });
+
+    it("timeLeft devuelve 0 cuando la campaña fue cancelada", async function () {
+      const { crowdfunding } = await loadFixture(deployFixture);
+      await crowdfunding.cancel();
+      expect(await crowdfunding.timeLeft()).to.equal(0);
+    });
+  });
+
   describe("timeLeft", function () {
     it("devuelve los segundos restantes mientras la campaña está activa", async function () {
       const { crowdfunding } = await loadFixture(deployFixture);

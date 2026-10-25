@@ -18,6 +18,7 @@ contract Crowdfunding {
     error AlreadyWithdrawn();
     error NothingToRefund();
     error TransferFailed();
+    error CampaignCancelled();
 
     // ---------- Estado ----------
     address public immutable owner;
@@ -26,6 +27,7 @@ contract Crowdfunding {
 
     uint256 public totalRaised;
     bool public withdrawn;
+    bool public cancelled;
 
     mapping(address => uint256) public contributions;
 
@@ -33,6 +35,7 @@ contract Crowdfunding {
     event Contributed(address indexed contributor, uint256 amount);
     event Withdrawn(address indexed owner, uint256 amount);
     event Refunded(address indexed contributor, uint256 amount);
+    event Cancelled(address indexed owner);
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
@@ -52,6 +55,7 @@ contract Crowdfunding {
 
     /// @notice Aportar ETH a la campaña mientras esté activa
     function contribute() external payable {
+        if (cancelled) revert CampaignCancelled();
         if (block.timestamp >= deadline) revert CampaignEnded();
         if (msg.value == 0) revert ZeroContribution();
 
@@ -63,6 +67,7 @@ contract Crowdfunding {
 
     /// @notice El creador retira los fondos si se alcanzó la meta
     function withdraw() external onlyOwner {
+        if (cancelled) revert CampaignCancelled();
         if (block.timestamp < deadline) revert CampaignNotEnded();
         if (totalRaised < goal) revert GoalNotReached();
         if (withdrawn) revert AlreadyWithdrawn();
@@ -77,10 +82,25 @@ contract Crowdfunding {
         emit Withdrawn(owner, amount);
     }
 
+    /// @notice El creador cancela la campaña antes de la fecha límite.
+    ///         Los aportantes pueden pedir reembolso de inmediato.
+    function cancel() external onlyOwner {
+        if (cancelled) revert CampaignCancelled();
+        if (block.timestamp >= deadline) revert CampaignEnded();
+
+        cancelled = true;
+
+        emit Cancelled(owner);
+    }
+
     /// @notice Cada aportante recupera su dinero si no se alcanzó la meta
+    ///         o si la campaña fue cancelada
     function refund() external {
-        if (block.timestamp < deadline) revert CampaignNotEnded();
-        if (totalRaised >= goal) revert GoalReached();
+        // Si la campaña fue cancelada, el reembolso se permite sin esperar la fecha límite
+        if (!cancelled) {
+            if (block.timestamp < deadline) revert CampaignNotEnded();
+            if (totalRaised >= goal) revert GoalReached();
+        }
 
         uint256 amount = contributions[msg.sender];
         if (amount == 0) revert NothingToRefund();
@@ -94,9 +114,9 @@ contract Crowdfunding {
         emit Refunded(msg.sender, amount);
     }
 
-    /// @notice Segundos restantes de la campaña (0 si ya terminó)
+    /// @notice Segundos restantes de la campaña (0 si ya terminó o fue cancelada)
     function timeLeft() external view returns (uint256) {
-        if (block.timestamp >= deadline) return 0;
+        if (cancelled || block.timestamp >= deadline) return 0;
         return deadline - block.timestamp;
     }
 }

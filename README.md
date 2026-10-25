@@ -10,6 +10,7 @@ Contrato de financiamiento colectivo (tipo Kickstarter) en Ethereum:
 - Cualquiera puede **aportar ETH** mientras la campaña esté activa.
 - Si al llegar la fecha límite se alcanzó la **meta**, el creador **retira** los fondos.
 - Si **no** se alcanzó, cada aportante **recupera** su dinero.
+- El creador puede **cancelar** la campaña antes de la fecha límite; los aportantes recuperan su dinero de inmediato.
 
 ## Conceptos aplicados
 
@@ -19,8 +20,10 @@ Contrato de financiamiento colectivo (tipo Kickstarter) en Ethereum:
 | `mapping` para saldos por dirección | `contributions` |
 | `immutable` para ahorrar gas | `owner`, `goal`, `deadline` |
 | Errores personalizados (`error` + `revert`) | todo el contrato |
-| Eventos para indexar actividad | `Contributed`, `Withdrawn`, `Refunded` |
+| Eventos para indexar actividad | `Contributed`, `Withdrawn`, `Refunded`, `Cancelled` |
 | `modifier` para control de acceso | `onlyOwner` |
+| Máquina de estados (activa / cancelada / terminada) | `cancel()`, `refund()` |
+| Patrón **pull over push** para reembolsos | `refund()` |
 | Patrón **Checks-Effects-Interactions** contra reentrancy | `withdraw()`, `refund()` |
 | Transferencias con `call` en lugar de `transfer` | `withdraw()`, `refund()` |
 
@@ -28,10 +31,13 @@ Contrato de financiamiento colectivo (tipo Kickstarter) en Ethereum:
 
 ```
            contribute() ──► [Activa] ── deadline ──► ¿totalRaised >= goal?
-                                                        │
-                                       sí ◄─────────────┴─────────────► no
-                                       │                                 │
-                               owner: withdraw()                aportantes: refund()
+                               │                        │
+                               │       sí ◄─────────────┴─────────────► no
+                               │       │                                 │
+                               │ owner: withdraw()              aportantes: refund()
+                               │                                         ▲
+                               └── owner: cancel() ──► [Cancelada] ──────┘
+                                                      (reembolso inmediato)
 ```
 
 ## Uso
@@ -52,7 +58,7 @@ npx hardhat run scripts/deploy.js --network localhost
 
 ## Tests
 
-17 tests con Mocha + Chai cubren despliegue, aportes, retiro, reembolsos, control de acceso y casos límite de tiempo (`time.increase`).
+26 tests con Mocha + Chai cubren despliegue, aportes, retiro, reembolsos, cancelación, control de acceso y casos límite de tiempo (`time.increase`).
 
 ## Estructura
 
