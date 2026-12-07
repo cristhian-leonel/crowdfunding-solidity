@@ -19,11 +19,15 @@ contract Crowdfunding {
     error NothingToRefund();
     error TransferFailed();
     error CampaignCancelled();
+    error BelowMinContribution();
+    error MinContributionTooHigh();
+    error GoalAlreadyReached();
 
     // ---------- Estado ----------
     address public immutable owner;
     uint256 public immutable goal;
     uint256 public immutable deadline;
+    uint256 public immutable minContribution;
 
     uint256 public totalRaised;
     bool public withdrawn;
@@ -44,13 +48,17 @@ contract Crowdfunding {
 
     /// @param goalWei Meta de la campaña en wei
     /// @param durationSeconds Duración de la campaña en segundos
-    constructor(uint256 goalWei, uint256 durationSeconds) {
+    /// @param minContributionWei Aporte mínimo aceptado en wei (0 = sin mínimo)
+    constructor(uint256 goalWei, uint256 durationSeconds, uint256 minContributionWei) {
         if (goalWei == 0) revert GoalMustBePositive();
         if (durationSeconds == 0) revert DurationMustBePositive();
+        // Un mínimo mayor que la meta no tendría sentido
+        if (minContributionWei > goalWei) revert MinContributionTooHigh();
 
         owner = msg.sender;
         goal = goalWei;
         deadline = block.timestamp + durationSeconds;
+        minContribution = minContributionWei;
     }
 
     /// @notice Aportar ETH a la campaña mientras esté activa
@@ -58,6 +66,10 @@ contract Crowdfunding {
         if (cancelled) revert CampaignCancelled();
         if (block.timestamp >= deadline) revert CampaignEnded();
         if (msg.value == 0) revert ZeroContribution();
+        if (msg.value < minContribution) revert BelowMinContribution();
+        // Una vez alcanzada la meta no se aceptan más aportes.
+        // El aporte que cruza la meta sí se acepta completo (puede sobrepasarla).
+        if (totalRaised >= goal) revert GoalAlreadyReached();
 
         contributions[msg.sender] += msg.value;
         totalRaised += msg.value;
