@@ -5,11 +5,12 @@ const { loadFixture, time } = require("@nomicfoundation/hardhat-toolbox/network-
 describe("Crowdfunding", function () {
   const GOAL = ethers.parseEther("10");
   const DURATION = 7 * 24 * 60 * 60; // 7 días
+  const MIN_CONTRIBUTION = ethers.parseEther("0.01");
 
   // Despliega el contrato una vez y reutiliza el snapshot en cada test
   async function deployFixture() {
     const [owner, alice, bob] = await ethers.getSigners();
-    const crowdfunding = await ethers.deployContract("Crowdfunding", [GOAL, DURATION]);
+    const crowdfunding = await ethers.deployContract("Crowdfunding", [GOAL, DURATION, MIN_CONTRIBUTION]);
     return { crowdfunding, owner, alice, bob };
   }
 
@@ -21,16 +22,28 @@ describe("Crowdfunding", function () {
       expect(await crowdfunding.owner()).to.equal(owner.address);
       expect(await crowdfunding.goal()).to.equal(GOAL);
       expect(await crowdfunding.deadline()).to.equal(now + DURATION);
+      expect(await crowdfunding.minContribution()).to.equal(MIN_CONTRIBUTION);
     });
 
     it("rechaza meta en cero", async function () {
       const factory = await ethers.getContractFactory("Crowdfunding");
-      await expect(factory.deploy(0, DURATION)).to.be.revertedWithCustomError(factory, "GoalMustBePositive");
+      await expect(factory.deploy(0, DURATION, 0)).to.be.revertedWithCustomError(factory, "GoalMustBePositive");
     });
 
     it("rechaza duración en cero", async function () {
       const factory = await ethers.getContractFactory("Crowdfunding");
-      await expect(factory.deploy(GOAL, 0)).to.be.revertedWithCustomError(factory, "DurationMustBePositive");
+      await expect(factory.deploy(GOAL, 0, MIN_CONTRIBUTION)).to.be.revertedWithCustomError(
+        factory,
+        "DurationMustBePositive"
+      );
+    });
+
+    it("rechaza un aporte mínimo mayor que la meta", async function () {
+      const factory = await ethers.getContractFactory("Crowdfunding");
+      await expect(factory.deploy(GOAL, DURATION, GOAL + 1n)).to.be.revertedWithCustomError(
+        factory,
+        "MinContributionTooHigh"
+      );
     });
   });
 
@@ -53,6 +66,38 @@ describe("Crowdfunding", function () {
         crowdfunding,
         "ZeroContribution"
       );
+    });
+
+    it("rechaza aportes menores al mínimo", async function () {
+      const { crowdfunding, alice } = await loadFixture(deployFixture);
+      await expect(
+        crowdfunding.connect(alice).contribute({ value: MIN_CONTRIBUTION - 1n })
+      ).to.be.revertedWithCustomError(crowdfunding, "BelowMinContribution");
+    });
+
+    it("acepta un aporte exactamente igual al mínimo", async function () {
+      const { crowdfunding, alice } = await loadFixture(deployFixture);
+      await expect(crowdfunding.connect(alice).contribute({ value: MIN_CONTRIBUTION }))
+        .to.emit(crowdfunding, "Contributed")
+        .withArgs(alice.address, MIN_CONTRIBUTION);
+    });
+
+    it("rechaza aportes cuando ya se alcanzó la meta", async function () {
+      const { crowdfunding, alice, bob } = await loadFixture(deployFixture);
+      await crowdfunding.connect(alice).contribute({ value: GOAL });
+
+      await expect(
+        crowdfunding.connect(bob).contribute({ value: ethers.parseEther("1") })
+      ).to.be.revertedWithCustomError(crowdfunding, "GoalAlreadyReached");
+    });
+
+    it("acepta completo el aporte que sobrepasa la meta", async function () {
+      const { crowdfunding, alice, bob } = await loadFixture(deployFixture);
+      await crowdfunding.connect(alice).contribute({ value: ethers.parseEther("9") });
+      await crowdfunding.connect(bob).contribute({ value: ethers.parseEther("5") });
+
+      expect(await crowdfunding.contributions(bob.address)).to.equal(ethers.parseEther("5"));
+      expect(await crowdfunding.totalRaised()).to.equal(ethers.parseEther("14"));
     });
 
     it("rechaza aportes después de la fecha límite", async function () {
