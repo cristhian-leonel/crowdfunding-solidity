@@ -10,7 +10,12 @@ describe("Crowdfunding", function () {
   // Despliega el contrato una vez y reutiliza el snapshot en cada test
   async function deployFixture() {
     const [owner, alice, bob] = await ethers.getSigners();
-    const crowdfunding = await ethers.deployContract("Crowdfunding", [GOAL, DURATION, MIN_CONTRIBUTION]);
+    const crowdfunding = await ethers.deployContract("Crowdfunding", [
+      owner.address,
+      GOAL,
+      DURATION,
+      MIN_CONTRIBUTION,
+    ]);
     return { crowdfunding, owner, alice, bob };
   }
 
@@ -25,22 +30,49 @@ describe("Crowdfunding", function () {
       expect(await crowdfunding.minContribution()).to.equal(MIN_CONTRIBUTION);
     });
 
-    it("rechaza meta en cero", async function () {
+    it("rechaza la dirección cero como owner", async function () {
       const factory = await ethers.getContractFactory("Crowdfunding");
-      await expect(factory.deploy(0, DURATION, 0)).to.be.revertedWithCustomError(factory, "GoalMustBePositive");
+      await expect(
+        factory.deploy(ethers.ZeroAddress, GOAL, DURATION, MIN_CONTRIBUTION)
+      ).to.be.revertedWithCustomError(factory, "InvalidOwner");
+    });
+
+    it("rechaza meta en cero", async function () {
+      const [owner] = await ethers.getSigners();
+      const factory = await ethers.getContractFactory("Crowdfunding");
+      await expect(factory.deploy(owner.address, 0, DURATION, 0)).to.be.revertedWithCustomError(
+        factory,
+        "GoalMustBePositive"
+      );
     });
 
     it("rechaza duración en cero", async function () {
+      const [owner] = await ethers.getSigners();
       const factory = await ethers.getContractFactory("Crowdfunding");
-      await expect(factory.deploy(GOAL, 0, MIN_CONTRIBUTION)).to.be.revertedWithCustomError(
+      await expect(factory.deploy(owner.address, GOAL, 0, MIN_CONTRIBUTION)).to.be.revertedWithCustomError(
         factory,
         "DurationMustBePositive"
       );
     });
 
-    it("rechaza un aporte mínimo mayor que la meta", async function () {
+    it("acepta la duración máxima y rechaza una mayor", async function () {
+      const [owner] = await ethers.getSigners();
       const factory = await ethers.getContractFactory("Crowdfunding");
-      await expect(factory.deploy(GOAL, DURATION, GOAL + 1n)).to.be.revertedWithCustomError(
+      const max = 365 * 24 * 60 * 60;
+
+      await expect(factory.deploy(owner.address, GOAL, max, 0)).not.to.be.reverted;
+      for (const duration of [max + 1, ethers.MaxUint256]) {
+        await expect(factory.deploy(owner.address, GOAL, duration, 0)).to.be.revertedWithCustomError(
+          factory,
+          "DurationTooLong"
+        );
+      }
+    });
+
+    it("rechaza un aporte mínimo mayor que la meta", async function () {
+      const [owner] = await ethers.getSigners();
+      const factory = await ethers.getContractFactory("Crowdfunding");
+      await expect(factory.deploy(owner.address, GOAL, DURATION, GOAL + 1n)).to.be.revertedWithCustomError(
         factory,
         "MinContributionTooHigh"
       );
@@ -115,36 +147,67 @@ describe("Crowdfunding", function () {
       await crowdfunding.connect(alice).contribute({ value: GOAL });
       await time.increase(DURATION);
 
-      await expect(crowdfunding.withdraw()).to.changeEtherBalances([owner, crowdfunding], [GOAL, -GOAL]);
+      await expect(crowdfunding.withdraw(owner.address)).to.changeEtherBalances([owner, crowdfunding], [GOAL, -GOAL]);
       expect(await crowdfunding.withdrawn()).to.equal(true);
+    });
+
+    it("el owner puede enviar los fondos a otra dirección", async function () {
+      const { crowdfunding, owner, alice, bob } = await loadFixture(deployFixture);
+      await crowdfunding.connect(alice).contribute({ value: GOAL });
+      await time.increase(DURATION);
+
+      const withdrawal = crowdfunding.withdraw(bob.address);
+      await expect(withdrawal).to.changeEtherBalances([bob, crowdfunding], [GOAL, -GOAL]);
+      await expect(withdrawal).to.emit(crowdfunding, "Withdrawn").withArgs(owner.address, bob.address, GOAL);
+    });
+
+    it("rechaza la dirección cero como destino", async function () {
+      const { crowdfunding } = await loadFixture(deployFixture);
+      await expect(crowdfunding.withdraw(ethers.ZeroAddress)).to.be.revertedWithCustomError(
+        crowdfunding,
+        "InvalidRecipient"
+      );
+    });
+
+    it("si el destino no recibe ETH, revierte y permite reintentar con otro", async function () {
+      const { crowdfunding, owner, alice } = await loadFixture(deployFixture);
+      const rejecting = await ethers.deployContract("RejectingBacker", [await crowdfunding.getAddress()]);
+      await crowdfunding.connect(alice).contribute({ value: GOAL });
+      await time.increase(DURATION);
+
+      await expect(crowdfunding.withdraw(await rejecting.getAddress())).to.be.revertedWithCustomError(
+        crowdfunding,
+        "TransferFailed"
+      );
+      await expect(crowdfunding.withdraw(owner.address)).to.changeEtherBalance(owner, GOAL);
     });
 
     it("no permite retirar antes de la fecha límite", async function () {
       const { crowdfunding, alice } = await loadFixture(deployFixture);
       await crowdfunding.connect(alice).contribute({ value: GOAL });
-      await expect(crowdfunding.withdraw()).to.be.revertedWithCustomError(crowdfunding, "CampaignNotEnded");
+      await expect(crowdfunding.withdraw(alice.address)).to.be.revertedWithCustomError(crowdfunding, "CampaignNotEnded");
     });
 
     it("no permite retirar si no se alcanzó la meta", async function () {
       const { crowdfunding, alice } = await loadFixture(deployFixture);
       await crowdfunding.connect(alice).contribute({ value: ethers.parseEther("1") });
       await time.increase(DURATION);
-      await expect(crowdfunding.withdraw()).to.be.revertedWithCustomError(crowdfunding, "GoalNotReached");
+      await expect(crowdfunding.withdraw(alice.address)).to.be.revertedWithCustomError(crowdfunding, "GoalNotReached");
     });
 
     it("solo el owner puede retirar", async function () {
       const { crowdfunding, alice } = await loadFixture(deployFixture);
       await crowdfunding.connect(alice).contribute({ value: GOAL });
       await time.increase(DURATION);
-      await expect(crowdfunding.connect(alice).withdraw()).to.be.revertedWithCustomError(crowdfunding, "NotOwner");
+      await expect(crowdfunding.connect(alice).withdraw(alice.address)).to.be.revertedWithCustomError(crowdfunding, "NotOwner");
     });
 
     it("no permite retirar dos veces", async function () {
       const { crowdfunding, alice } = await loadFixture(deployFixture);
       await crowdfunding.connect(alice).contribute({ value: GOAL });
       await time.increase(DURATION);
-      await crowdfunding.withdraw();
-      await expect(crowdfunding.withdraw()).to.be.revertedWithCustomError(crowdfunding, "AlreadyWithdrawn");
+      await crowdfunding.withdraw(alice.address);
+      await expect(crowdfunding.withdraw(alice.address)).to.be.revertedWithCustomError(crowdfunding, "AlreadyWithdrawn");
     });
   });
 
@@ -160,6 +223,32 @@ describe("Crowdfunding", function () {
         [amount, -amount]
       );
       expect(await crowdfunding.contributions(alice.address)).to.equal(0);
+    });
+
+    it("resiste un ataque de reentrancy sin perder los fondos de otros", async function () {
+      const { crowdfunding, alice, bob } = await loadFixture(deployFixture);
+      const amount = ethers.parseEther("1");
+      const attacker = await ethers.deployContract("ReentrantBacker", [await crowdfunding.getAddress()]);
+
+      await crowdfunding.connect(alice).contribute({ value: ethers.parseEther("3") });
+      await attacker.connect(bob).contribute({ value: amount });
+      await time.increase(DURATION);
+
+      // El atacante solo recupera su propio aporte
+      await expect(attacker.attack()).to.changeEtherBalances([attacker, crowdfunding], [amount, -amount]);
+      expect(await attacker.reentryAttempts()).to.equal(1);
+      await expect(crowdfunding.connect(alice).refund()).to.changeEtherBalance(alice, ethers.parseEther("3"));
+    });
+
+    it("conserva el saldo si la transferencia del reembolso falla", async function () {
+      const { crowdfunding } = await loadFixture(deployFixture);
+      const amount = ethers.parseEther("1");
+      const rejecting = await ethers.deployContract("RejectingBacker", [await crowdfunding.getAddress()]);
+      await rejecting.contribute({ value: amount });
+      await time.increase(DURATION);
+
+      await expect(rejecting.refund()).to.be.revertedWithCustomError(crowdfunding, "TransferFailed");
+      expect(await crowdfunding.contributions(await rejecting.getAddress())).to.equal(amount);
     });
 
     it("no devuelve dos veces", async function () {
@@ -252,7 +341,7 @@ describe("Crowdfunding", function () {
       await crowdfunding.connect(alice).contribute({ value: GOAL });
       await crowdfunding.cancel();
       await time.increase(DURATION);
-      await expect(crowdfunding.withdraw()).to.be.revertedWithCustomError(crowdfunding, "CampaignCancelled");
+      await expect(crowdfunding.withdraw(alice.address)).to.be.revertedWithCustomError(crowdfunding, "CampaignCancelled");
     });
 
     it("timeLeft devuelve 0 cuando la campaña fue cancelada", async function () {

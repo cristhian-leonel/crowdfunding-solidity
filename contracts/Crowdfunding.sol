@@ -7,8 +7,11 @@ pragma solidity ^0.8.24;
 ///         Si no se alcanza, cada aportante recupera su dinero.
 contract Crowdfunding {
     // ---------- Errores personalizados (más baratos en gas que strings) ----------
+    error InvalidOwner();
+    error InvalidRecipient();
     error GoalMustBePositive();
     error DurationMustBePositive();
+    error DurationTooLong();
     error CampaignEnded();
     error CampaignNotEnded();
     error ZeroContribution();
@@ -24,6 +27,9 @@ contract Crowdfunding {
     error GoalAlreadyReached();
 
     // ---------- Estado ----------
+    /// @notice Duración máxima: evita que los aportes queden bloqueados indefinidamente
+    uint256 public constant MAX_DURATION = 365 days;
+
     address public immutable owner;
     uint256 public immutable goal;
     uint256 public immutable deadline;
@@ -37,7 +43,7 @@ contract Crowdfunding {
 
     // ---------- Eventos ----------
     event Contributed(address indexed contributor, uint256 amount);
-    event Withdrawn(address indexed owner, uint256 amount);
+    event Withdrawn(address indexed owner, address indexed to, uint256 amount);
     event Refunded(address indexed contributor, uint256 amount);
     event Cancelled(address indexed owner);
 
@@ -46,16 +52,19 @@ contract Crowdfunding {
         _;
     }
 
+    /// @param campaignOwner Creador de la campaña (explícito porque, desde la factory, msg.sender es la factory)
     /// @param goalWei Meta de la campaña en wei
-    /// @param durationSeconds Duración de la campaña en segundos
+    /// @param durationSeconds Duración de la campaña en segundos (máximo MAX_DURATION)
     /// @param minContributionWei Aporte mínimo aceptado en wei (0 = sin mínimo)
-    constructor(uint256 goalWei, uint256 durationSeconds, uint256 minContributionWei) {
+    constructor(address campaignOwner, uint256 goalWei, uint256 durationSeconds, uint256 minContributionWei) {
+        if (campaignOwner == address(0)) revert InvalidOwner();
         if (goalWei == 0) revert GoalMustBePositive();
         if (durationSeconds == 0) revert DurationMustBePositive();
+        if (durationSeconds > MAX_DURATION) revert DurationTooLong();
         // Un mínimo mayor que la meta no tendría sentido
         if (minContributionWei > goalWei) revert MinContributionTooHigh();
 
-        owner = msg.sender;
+        owner = campaignOwner;
         goal = goalWei;
         deadline = block.timestamp + durationSeconds;
         minContribution = minContributionWei;
@@ -78,7 +87,9 @@ contract Crowdfunding {
     }
 
     /// @notice El creador retira los fondos si se alcanzó la meta
-    function withdraw() external onlyOwner {
+    /// @param to Destino de los fondos (permite retirar aunque el owner sea un contrato que no recibe ETH)
+    function withdraw(address payable to) external onlyOwner {
+        if (to == address(0)) revert InvalidRecipient();
         if (cancelled) revert CampaignCancelled();
         if (block.timestamp < deadline) revert CampaignNotEnded();
         if (totalRaised < goal) revert GoalNotReached();
@@ -88,10 +99,10 @@ contract Crowdfunding {
         withdrawn = true;
         uint256 amount = address(this).balance;
 
-        (bool success, ) = payable(owner).call{value: amount}("");
+        (bool success, ) = to.call{value: amount}("");
         if (!success) revert TransferFailed();
 
-        emit Withdrawn(owner, amount);
+        emit Withdrawn(owner, to, amount);
     }
 
     /// @notice El creador cancela la campaña antes de la fecha límite.

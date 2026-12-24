@@ -1,15 +1,11 @@
 const { ethers } = require("hardhat");
 
-// Despliega una campaña de ejemplo: meta de 1 ETH, duración de 7 días, aporte mínimo de 0.01 ETH
+// Despliega la factory; las campañas se crean luego con createCampaign()
 async function main() {
-  const goal = ethers.parseEther("1");
-  const duration = 7 * 24 * 60 * 60;
-  const minContribution = ethers.parseEther("0.01");
+  const factory = await ethers.deployContract("CrowdfundingFactory");
+  await factory.waitForDeployment();
 
-  const crowdfunding = await ethers.deployContract("Crowdfunding", [goal, duration, minContribution]);
-  await crowdfunding.waitForDeployment();
-
-  console.log(`Crowdfunding desplegado en: ${await crowdfunding.getAddress()}`);
+  console.log(`CrowdfundingFactory desplegada en: ${await factory.getAddress()}`);
 }
 
 main().catch((error) => {

@@ -7,9 +7,11 @@
 
 Contrato de financiamiento colectivo (tipo Kickstarter) en Ethereum:
 
-- Cualquiera puede **aportar ETH** mientras la campaña esté activa.
-- Si al llegar la fecha límite se alcanzó la **meta**, el creador **retira** los fondos.
+- Cualquiera puede **aportar ETH** mientras la campaña esté activa y no se haya alcanzado la meta, respetando el aporte mínimo.
+- Cada campaña dura como máximo **365 días**, para que los aportes no queden bloqueados indefinidamente.
+- Si al llegar la fecha límite se alcanzó la **meta**, el creador **retira** los fondos a la dirección que elija.
 - Si **no** se alcanzó, cada aportante **recupera** su dinero.
+- Cualquiera puede **crear su propia campaña** desde la factory; cada una es un contrato independiente con sus propios fondos.
 - El creador puede **cancelar** la campaña antes de la fecha límite; los aportantes recuperan su dinero de inmediato.
 
 ## Conceptos aplicados
@@ -18,13 +20,15 @@ Contrato de financiamiento colectivo (tipo Kickstarter) en Ethereum:
 |---|---|
 | `payable` y manejo de ETH | `contribute()` |
 | `mapping` para saldos por dirección | `contributions` |
-| `immutable` para ahorrar gas | `owner`, `goal`, `deadline` |
+| `immutable` para ahorrar gas | `owner`, `goal`, `deadline`, `minContribution` |
 | Errores personalizados (`error` + `revert`) | todo el contrato |
-| Eventos para indexar actividad | `Contributed`, `Withdrawn`, `Refunded`, `Cancelled` |
+| Eventos para indexar actividad | `Contributed`, `Withdrawn`, `Refunded`, `Cancelled`, `CampaignCreated` |
 | `modifier` para control de acceso | `onlyOwner` |
 | Máquina de estados (activa / cancelada / terminada) | `cancel()`, `refund()` |
 | Patrón **pull over push** para reembolsos | `refund()` |
 | Patrón **Checks-Effects-Interactions** contra reentrancy | `withdraw()`, `refund()` |
+| Patrón **factory** (un contrato que despliega otros) | `CrowdfundingFactory.createCampaign()` |
+| Lecturas paginadas | `getCampaigns()`, `getCampaignsByOwner()` |
 | Transferencias con `call` en lugar de `transfer` | `withdraw()`, `refund()` |
 
 ## Flujo
@@ -49,30 +53,47 @@ npx hardhat test
 npx hardhat coverage
 ```
 
-Desplegar en una red local:
+Desplegar la factory en una red local:
 
 ```bash
+# Terminal 1
 npx hardhat node
+
+# Terminal 2
 npx hardhat run scripts/deploy.js --network localhost
+```
+
+Crear una campaña de ejemplo con la dirección que imprimió el paso anterior:
+
+```bash
+# Linux / macOS / Git Bash
+FACTORY_ADDRESS=0x... npx hardhat run scripts/create-campaign.js --network localhost
+
+# PowerShell
+$env:FACTORY_ADDRESS="0x..."; npx hardhat run scripts/create-campaign.js --network localhost
 ```
 
 ## Tests
 
-26 tests con Mocha + Chai cubren despliegue, aportes, retiro, reembolsos, cancelación, control de acceso y casos límite de tiempo (`time.increase`).
+48 tests con Mocha + Chai cubren la factory, despliegue, aportes, retiro, reembolsos, cancelación, control de acceso, un ataque de reentrancy y casos límite de tiempo (`time.increase`).
 
 ## Estructura
 
 ```
-contracts/Crowdfunding.sol      # contrato
-test/Crowdfunding.test.js       # tests
-scripts/deploy.js               # script de despliegue
-.github/workflows/test.yml      # CI: corre los tests en cada push
+contracts/Crowdfunding.sol          # contrato de una campaña
+contracts/CrowdfundingFactory.sol   # crea y registra campañas
+contracts/mocks/                    # contratos auxiliares solo para tests
+test/Crowdfunding.test.js           # tests de la campaña
+test/CrowdfundingFactory.test.js    # tests de la factory
+scripts/deploy.js                   # despliega la factory
+scripts/create-campaign.js          # crea una campaña de ejemplo
+.github/workflows/test.yml          # CI: corre los tests en cada push a main y en cada PR
 ```
 
 ## Próximos pasos
 
 - [ ] Desplegar y verificar en la testnet Sepolia
-- [ ] Soportar varias campañas en un solo contrato (factory)
+- [x] Soportar varias campañas (factory)
 - [ ] Aceptar tokens ERC-20 además de ETH
 - [ ] Frontend con ethers.js
 
