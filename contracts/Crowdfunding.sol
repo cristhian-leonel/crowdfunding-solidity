@@ -4,7 +4,7 @@ pragma solidity ^0.8.24;
 /// @title Crowdfunding
 /// @notice Campaña de financiamiento colectivo con meta y fecha límite.
 ///         Si se alcanza la meta, el creador retira los fondos.
-///         Si no se alcanza, cada aportante recupera su dinero.
+///         Si no se alcanza, o el creador no retira a tiempo, cada aportante recupera su dinero.
 contract Crowdfunding {
     // ---------- Errores personalizados (más baratos en gas que strings) ----------
     error InvalidOwner();
@@ -25,14 +25,20 @@ contract Crowdfunding {
     error BelowMinContribution();
     error MinContributionTooHigh();
     error GoalAlreadyReached();
+    error WithdrawalPeriodEnded();
 
     // ---------- Estado ----------
     /// @notice Duración máxima: evita que los aportes queden bloqueados indefinidamente
     uint256 public constant MAX_DURATION = 365 days;
 
+    /// @notice Plazo del creador para retirar tras la fecha límite; luego los aportantes pueden recuperar su dinero
+    uint256 public constant WITHDRAWAL_PERIOD = 30 days;
+
     address public immutable owner;
     uint256 public immutable goal;
     uint256 public immutable deadline;
+    /// @notice Momento a partir del cual el creador ya no puede retirar
+    uint256 public immutable withdrawalDeadline;
     uint256 public immutable minContribution;
 
     uint256 public totalRaised;
@@ -67,6 +73,7 @@ contract Crowdfunding {
         owner = campaignOwner;
         goal = goalWei;
         deadline = block.timestamp + durationSeconds;
+        withdrawalDeadline = block.timestamp + durationSeconds + WITHDRAWAL_PERIOD;
         minContribution = minContributionWei;
     }
 
@@ -86,7 +93,7 @@ contract Crowdfunding {
         emit Contributed(msg.sender, msg.value);
     }
 
-    /// @notice El creador retira los fondos si se alcanzó la meta
+    /// @notice El creador retira los fondos si se alcanzó la meta, antes de withdrawalDeadline
     /// @param to Destino de los fondos (permite retirar aunque el owner sea un contrato que no recibe ETH)
     function withdraw(address payable to) external onlyOwner {
         if (to == address(0)) revert InvalidRecipient();
@@ -94,6 +101,8 @@ contract Crowdfunding {
         if (block.timestamp < deadline) revert CampaignNotEnded();
         if (totalRaised < goal) revert GoalNotReached();
         if (withdrawn) revert AlreadyWithdrawn();
+        // Desde aquí solo se permiten reembolsos: retiro y reembolso nunca coinciden
+        if (block.timestamp >= withdrawalDeadline) revert WithdrawalPeriodEnded();
 
         // Checks-Effects-Interactions: se actualiza el estado antes de transferir
         withdrawn = true;
@@ -116,13 +125,15 @@ contract Crowdfunding {
         emit Cancelled(owner);
     }
 
-    /// @notice Cada aportante recupera su dinero si no se alcanzó la meta
-    ///         o si la campaña fue cancelada
+    /// @notice Cada aportante recupera su dinero si no se alcanzó la meta,
+    ///         si la campaña fue cancelada o si el creador no retiró a tiempo
     function refund() external {
         // Si la campaña fue cancelada, el reembolso se permite sin esperar la fecha límite
         if (!cancelled) {
             if (block.timestamp < deadline) revert CampaignNotEnded();
-            if (totalRaised >= goal) revert GoalReached();
+            if (withdrawn) revert AlreadyWithdrawn();
+            // Con la meta alcanzada, solo hay reembolso si venció el plazo de retiro
+            if (totalRaised >= goal && block.timestamp < withdrawalDeadline) revert GoalReached();
         }
 
         uint256 amount = contributions[msg.sender];

@@ -9,7 +9,8 @@ Contrato de financiamiento colectivo (tipo Kickstarter) en Ethereum:
 
 - Cualquiera puede **aportar ETH** mientras la campaña esté activa y no se haya alcanzado la meta, respetando el aporte mínimo.
 - Cada campaña dura como máximo **365 días**, para que los aportes no queden bloqueados indefinidamente.
-- Si al llegar la fecha límite se alcanzó la **meta**, el creador **retira** los fondos a la dirección que elija.
+- Si al llegar la fecha límite se alcanzó la **meta**, el creador **retira** los fondos a la dirección que elija. Tiene **30 días** para hacerlo.
+- Si no retira en ese plazo, los aportantes **recuperan** su dinero, para que los fondos no queden bloqueados.
 - Si **no** se alcanzó, cada aportante **recupera** su dinero.
 - Cualquiera puede **crear su propia campaña** desde la factory; cada una es un contrato independiente con sus propios fondos.
 - El creador puede **cancelar** la campaña antes de la fecha límite; los aportantes recuperan su dinero de inmediato.
@@ -20,7 +21,7 @@ Contrato de financiamiento colectivo (tipo Kickstarter) en Ethereum:
 |---|---|
 | `payable` y manejo de ETH | `contribute()` |
 | `mapping` para saldos por dirección | `contributions` |
-| `immutable` para ahorrar gas | `owner`, `goal`, `deadline`, `minContribution` |
+| `immutable` para ahorrar gas | `owner`, `goal`, `deadline`, `withdrawalDeadline`, `minContribution` |
 | Errores personalizados (`error` + `revert`) | todo el contrato |
 | Eventos para indexar actividad | `Contributed`, `Withdrawn`, `Refunded`, `Cancelled`, `CampaignCreated` |
 | `modifier` para control de acceso | `onlyOwner` |
@@ -43,6 +44,8 @@ Contrato de financiamiento colectivo (tipo Kickstarter) en Ethereum:
                                └── owner: cancel() ──► [Cancelada] ──────┘
                                                       (reembolso inmediato)
 ```
+
+Si se alcanzó la meta pero el owner no llama a `withdraw()` antes de `withdrawalDeadline`, se habilita `refund()`.
 
 ## Uso
 
@@ -75,7 +78,7 @@ $env:FACTORY_ADDRESS="0x..."; npx hardhat run scripts/create-campaign.js --netwo
 
 ## Tests
 
-48 tests con Mocha + Chai cubren la factory, despliegue, aportes, retiro, reembolsos, cancelación, control de acceso, un ataque de reentrancy y casos límite de tiempo (`time.increase`).
+53 tests con Mocha + Chai cubren la factory, despliegue, aportes, retiro, plazo de retiro, reembolsos, cancelación, control de acceso, un ataque de reentrancy y casos límite de tiempo (`time.increase`).
 
 ## Estructura
 

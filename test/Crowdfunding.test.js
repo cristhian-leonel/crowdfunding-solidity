@@ -5,6 +5,7 @@ const { loadFixture, time } = require("@nomicfoundation/hardhat-toolbox/network-
 describe("Crowdfunding", function () {
   const GOAL = ethers.parseEther("10");
   const DURATION = 7 * 24 * 60 * 60; // 7 días
+  const WITHDRAWAL_PERIOD = 30 * 24 * 60 * 60; // 30 días
   const MIN_CONTRIBUTION = ethers.parseEther("0.01");
 
   // Despliega el contrato una vez y reutiliza el snapshot en cada test
@@ -27,6 +28,7 @@ describe("Crowdfunding", function () {
       expect(await crowdfunding.owner()).to.equal(owner.address);
       expect(await crowdfunding.goal()).to.equal(GOAL);
       expect(await crowdfunding.deadline()).to.equal(now + DURATION);
+      expect(await crowdfunding.withdrawalDeadline()).to.equal(now + DURATION + WITHDRAWAL_PERIOD);
       expect(await crowdfunding.minContribution()).to.equal(MIN_CONTRIBUTION);
     });
 
@@ -275,6 +277,56 @@ describe("Crowdfunding", function () {
       await expect(crowdfunding.connect(alice).refund()).to.be.revertedWithCustomError(
         crowdfunding,
         "CampaignNotEnded"
+      );
+    });
+  });
+
+  describe("plazo de retiro", function () {
+    // Campaña con la meta alcanzada entre dos aportantes
+    async function fundedFixture() {
+      const base = await deployFixture();
+      await base.crowdfunding.connect(base.alice).contribute({ value: ethers.parseEther("4") });
+      await base.crowdfunding.connect(base.bob).contribute({ value: ethers.parseEther("6") });
+      return { ...base, withdrawalDeadline: await base.crowdfunding.withdrawalDeadline() };
+    }
+
+    it("el owner puede retirar hasta el último segundo del plazo", async function () {
+      const { crowdfunding, owner, withdrawalDeadline } = await loadFixture(fundedFixture);
+      await time.setNextBlockTimestamp(withdrawalDeadline - 1n);
+      await expect(crowdfunding.withdraw(owner.address)).to.changeEtherBalance(owner, GOAL);
+    });
+
+    it("el owner no puede retirar cuando vence el plazo", async function () {
+      const { crowdfunding, owner, withdrawalDeadline } = await loadFixture(fundedFixture);
+      await time.setNextBlockTimestamp(withdrawalDeadline);
+      await expect(crowdfunding.withdraw(owner.address)).to.be.revertedWithCustomError(
+        crowdfunding,
+        "WithdrawalPeriodEnded"
+      );
+    });
+
+    it("no devuelve un segundo antes de que venza el plazo", async function () {
+      const { crowdfunding, alice, withdrawalDeadline } = await loadFixture(fundedFixture);
+      await time.setNextBlockTimestamp(withdrawalDeadline - 1n);
+      await expect(crowdfunding.connect(alice).refund()).to.be.revertedWithCustomError(crowdfunding, "GoalReached");
+    });
+
+    it("al vencer el plazo todos los aportantes recuperan su dinero", async function () {
+      const { crowdfunding, alice, bob, withdrawalDeadline } = await loadFixture(fundedFixture);
+      await time.setNextBlockTimestamp(withdrawalDeadline);
+      await expect(crowdfunding.connect(alice).refund()).to.changeEtherBalance(alice, ethers.parseEther("4"));
+      await expect(crowdfunding.connect(bob).refund()).to.changeEtherBalance(bob, ethers.parseEther("6"));
+      expect(await ethers.provider.getBalance(await crowdfunding.getAddress())).to.equal(0);
+    });
+
+    it("no devuelve después del plazo si el owner ya retiró", async function () {
+      const { crowdfunding, owner, alice, withdrawalDeadline } = await loadFixture(fundedFixture);
+      await time.increase(DURATION);
+      await crowdfunding.withdraw(owner.address);
+      await time.increaseTo(withdrawalDeadline);
+      await expect(crowdfunding.connect(alice).refund()).to.be.revertedWithCustomError(
+        crowdfunding,
+        "AlreadyWithdrawn"
       );
     });
   });
