@@ -6,6 +6,9 @@ async function main() {
   const factoryAddress = process.env.FACTORY_ADDRESS;
   if (!factoryAddress) throw new Error("Falta la variable de entorno FACTORY_ADDRESS");
 
+  const [signer] = await ethers.getSigners();
+  if (!signer) throw new Error("Falta SEPOLIA_PRIVATE_KEY en .env");
+
   const factory = await ethers.getContractAt("CrowdfundingFactory", factoryAddress);
   const tx = await factory.createCampaign(ethers.parseEther("1"), 7 * 24 * 60 * 60, ethers.parseEther("0.01"));
   const receipt = await tx.wait();

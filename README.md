@@ -76,6 +76,21 @@ FACTORY_ADDRESS=0x... npx hardhat run scripts/create-campaign.js --network local
 $env:FACTORY_ADDRESS="0x..."; npx hardhat run scripts/create-campaign.js --network localhost
 ```
 
+## Despliegue en Sepolia
+
+Necesitas una wallet solo para pruebas con ETH de Sepolia, una URL RPC y una API key de Etherscan. Copia `.env.example` como `.env` y completa los valores.
+
+```bash
+# Comprobar conexión, wallet y saldo (no envía transacciones)
+npx hardhat run scripts/check-setup.js --network sepolia
+
+# Desplegar la factory
+npx hardhat run scripts/deploy.js --network sepolia
+
+# Verificar el código en Etherscan (espera alrededor de un minuto tras el despliegue)
+npx hardhat verify --network sepolia <DIRECCION_FACTORY>
+```
+
 ## Tests
 
 53 tests con Mocha + Chai cubren la factory, despliegue, aportes, retiro, plazo de retiro, reembolsos, cancelación, control de acceso, un ataque de reentrancy y casos límite de tiempo (`time.increase`).
@@ -88,6 +103,7 @@ contracts/CrowdfundingFactory.sol   # crea y registra campañas
 contracts/mocks/                    # contratos auxiliares solo para tests
 test/Crowdfunding.test.js           # tests de la campaña
 test/CrowdfundingFactory.test.js    # tests de la factory
+scripts/check-setup.js              # comprueba la configuración antes de desplegar
 scripts/deploy.js                   # despliega la factory
 scripts/create-campaign.js          # crea una campaña de ejemplo
 .github/workflows/test.yml          # CI: corre los tests en cada push a main y en cada PR
