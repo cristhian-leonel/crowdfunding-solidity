@@ -3,6 +3,7 @@ const { ethers } = require("hardhat");
 const { loadFixture, time } = require("@nomicfoundation/hardhat-toolbox/network-helpers");
 
 describe("CrowdfundingFactory", function () {
+  const TITLE = "Huerto comunitario";
   const GOAL = ethers.parseEther("10");
   const DURATION = 7 * 24 * 60 * 60; // 7 días
   const MIN_CONTRIBUTION = ethers.parseEther("0.01");
@@ -15,7 +16,7 @@ describe("CrowdfundingFactory", function () {
 
   // Crea una campaña y devuelve su contrato
   async function createCampaign(factory, signer, goal = GOAL) {
-    await factory.connect(signer).createCampaign(goal, DURATION, MIN_CONTRIBUTION);
+    await factory.connect(signer).createCampaign(TITLE, goal, DURATION, MIN_CONTRIBUTION);
     const count = await factory.campaignCount();
     const [address] = await factory.getCampaigns(count - 1n, 1);
     return ethers.getContractAt("Crowdfunding", address);
@@ -37,6 +38,7 @@ describe("CrowdfundingFactory", function () {
       const campaign = await createCampaign(factory, alice);
 
       expect(await campaign.owner()).to.equal(alice.address);
+      expect(await campaign.title()).to.equal(TITLE);
       expect(await campaign.goal()).to.equal(GOAL);
       expect(await campaign.deadline()).to.equal((await time.latest()) + DURATION);
       expect(await campaign.minContribution()).to.equal(MIN_CONTRIBUTION);
@@ -44,20 +46,20 @@ describe("CrowdfundingFactory", function () {
 
     it("emite CampaignCreated", async function () {
       const { factory, alice } = await loadFixture(deployFixture);
-      const expected = await factory.connect(alice).createCampaign.staticCall(GOAL, DURATION, MIN_CONTRIBUTION);
+      const expected = await factory.connect(alice).createCampaign.staticCall(TITLE, GOAL, DURATION, MIN_CONTRIBUTION);
       const timestamp = (await time.latest()) + 100;
       await time.setNextBlockTimestamp(timestamp);
 
-      await expect(factory.connect(alice).createCampaign(GOAL, DURATION, MIN_CONTRIBUTION))
+      await expect(factory.connect(alice).createCampaign(TITLE, GOAL, DURATION, MIN_CONTRIBUTION))
         .to.emit(factory, "CampaignCreated")
-        .withArgs(expected, alice.address, GOAL, timestamp + DURATION, MIN_CONTRIBUTION);
+        .withArgs(expected, alice.address, TITLE, GOAL, timestamp + DURATION, MIN_CONTRIBUTION);
     });
 
     it("propaga los errores de validación y no registra la campaña", async function () {
       const { factory, alice } = await loadFixture(deployFixture);
       const crowdfunding = await ethers.getContractFactory("Crowdfunding");
 
-      await expect(factory.connect(alice).createCampaign(0, DURATION, 0)).to.be.revertedWithCustomError(
+      await expect(factory.connect(alice).createCampaign(TITLE, 0, DURATION, 0)).to.be.revertedWithCustomError(
         crowdfunding,
         "GoalMustBePositive"
       );
@@ -77,7 +79,7 @@ describe("CrowdfundingFactory", function () {
 
     it("isCampaign solo reconoce campañas creadas por la factory", async function () {
       const { factory, alice, addresses } = await loadFixture(threeCampaignsFixture);
-      const external = await ethers.deployContract("Crowdfunding", [alice.address, GOAL, DURATION, 0]);
+      const external = await ethers.deployContract("Crowdfunding", [alice.address, TITLE, GOAL, DURATION, 0]);
 
       expect(await factory.isCampaign(addresses[0])).to.equal(true);
       expect(await factory.isCampaign(await external.getAddress())).to.equal(false);

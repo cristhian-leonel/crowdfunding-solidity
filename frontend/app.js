@@ -17,6 +17,8 @@ const STATUS_LABELS = {
 };
 
 const ERROR_MESSAGES = {
+  EmptyTitle: "Escribe un título para la campaña.",
+  TitleTooLong: "El título es demasiado largo. Las tildes y los emojis ocupan más espacio.",
   GoalMustBePositive: "La meta debe ser mayor que cero.",
   DurationMustBePositive: "La duración debe ser mayor que cero.",
   DurationTooLong: "La duración máxima es de 365 días.",
@@ -177,8 +179,9 @@ async function send(address, abi, method, args = [], value = 0n) {
 
 async function loadCampaign(address) {
   const contract = new ethers.Contract(address, CAMPAIGN_ABI, readProvider);
-  const [owner, goal, deadline, withdrawalDeadline, minContribution, totalRaised, withdrawn, cancelled, contribution] =
+  const [title, owner, goal, deadline, withdrawalDeadline, minContribution, totalRaised, withdrawn, cancelled, contribution] =
     await Promise.all([
+      contract.title(),
       contract.owner(),
       contract.goal(),
       contract.deadline(),
@@ -190,7 +193,8 @@ async function loadCampaign(address) {
       account ? contract.contributions(account) : 0n,
     ]);
   return {
-    address, owner, goal, deadline, withdrawalDeadline, minContribution, totalRaised, withdrawn, cancelled, contribution,
+    address, title, owner, goal, deadline, withdrawalDeadline, minContribution, totalRaised, withdrawn, cancelled,
+    contribution,
   };
 }
 
@@ -274,7 +278,7 @@ function renderCampaign(c, now) {
   const status = campaignStatus(c, now);
   const percent = Number((c.totalRaised * 100n) / c.goal);
 
-  const title = network.explorer
+  const contractLink = network.explorer
     ? el("a", { href: `${network.explorer}/address/${c.address}`, target: "_blank", rel: "noopener" }, shortAddress(c.address))
     : shortAddress(c.address);
 
@@ -284,7 +288,7 @@ function renderCampaign(c, now) {
     el(
       "div",
       { className: "campaign-head" },
-      el("h2", { title: c.address }, title),
+      el("h2", {}, c.title),
       el("span", { className: `status ${status}` }, STATUS_LABELS[status]),
     ),
     el("p", { className: "amount" }, el("strong", {}, formatEth(c.totalRaised)), ` de ${formatEth(c.goal)} (${percent}%)`),
@@ -292,7 +296,9 @@ function renderCampaign(c, now) {
     el(
       "p",
       { className: "muted" },
-      `${dateText(c, status)}. Creador: ${c.owner === account ? "tú" : shortAddress(c.owner)}.`,
+      `${dateText(c, status)}. Creador: ${c.owner === account ? "tú" : shortAddress(c.owner)}. Contrato: `,
+      contractLink,
+      ".",
       c.contribution > 0n && status !== "withdrawn" ? ` Tu aporte: ${formatEth(c.contribution)}.` : null,
     ),
     renderActions(c, now),
@@ -364,7 +370,12 @@ $("create").addEventListener("submit", (event) => {
   run(form.querySelector("button"), async () => {
     const goal = parseEth(form.goal.value);
     const min = form.min.value.trim() ? parseEth(form.min.value) : 0n;
-    await send(network.factory, FACTORY_ABI, "createCampaign", [goal, Number(form.days.value) * DAY, min]);
+    await send(network.factory, FACTORY_ABI, "createCampaign", [
+      form.elements.title.value.trim(),
+      goal,
+      Number(form.days.value) * DAY,
+      min,
+    ]);
     form.reset();
     toast("Campaña creada.");
     await reload();

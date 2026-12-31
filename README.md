@@ -8,6 +8,7 @@
 Contrato de financiamiento colectivo (tipo Kickstarter) en Ethereum:
 
 - Cualquiera puede **aportar ETH** mientras la campaña esté activa y no se haya alcanzado la meta, respetando el aporte mínimo.
+- Cada campaña tiene un **título** público de hasta 100 bytes, guardado en el contrato.
 - Cada campaña dura como máximo **365 días**, para que los aportes no queden bloqueados indefinidamente.
 - Si al llegar la fecha límite se alcanzó la **meta**, el creador **retira** los fondos a la dirección que elija. Tiene **30 días** para hacerlo.
 - Si no retira en ese plazo, los aportantes **recuperan** su dinero, para que los fondos no queden bloqueados.
@@ -107,7 +108,7 @@ npx hardhat verify --network sepolia <DIRECCION_FACTORY>
 
 ## Tests
 
-58 tests con Mocha + Chai cubren la factory, despliegue, aportes, retiro, plazo de retiro, reembolsos, cancelación, control de acceso, un ataque de reentrancy y casos límite de tiempo (`time.increase`). También comprueban que el frontend ofrezca exactamente las acciones que el contrato acepta en cada estado.
+61 tests con Mocha + Chai cubren la factory, despliegue, aportes, retiro, plazo de retiro, reembolsos, cancelación, control de acceso, un ataque de reentrancy y casos límite de tiempo (`time.increase`). También comprueban que el frontend ofrezca exactamente las acciones que el contrato acepta en cada estado.
 
 ## Estructura
 

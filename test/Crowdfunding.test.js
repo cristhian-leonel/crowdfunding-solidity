@@ -3,6 +3,7 @@ const { ethers } = require("hardhat");
 const { loadFixture, time } = require("@nomicfoundation/hardhat-toolbox/network-helpers");
 
 describe("Crowdfunding", function () {
+  const TITLE = "Huerto comunitario";
   const GOAL = ethers.parseEther("10");
   const DURATION = 7 * 24 * 60 * 60; // 7 días
   const WITHDRAWAL_PERIOD = 30 * 24 * 60 * 60; // 30 días
@@ -13,6 +14,7 @@ describe("Crowdfunding", function () {
     const [owner, alice, bob] = await ethers.getSigners();
     const crowdfunding = await ethers.deployContract("Crowdfunding", [
       owner.address,
+      TITLE,
       GOAL,
       DURATION,
       MIN_CONTRIBUTION,
@@ -35,14 +37,45 @@ describe("Crowdfunding", function () {
     it("rechaza la dirección cero como owner", async function () {
       const factory = await ethers.getContractFactory("Crowdfunding");
       await expect(
-        factory.deploy(ethers.ZeroAddress, GOAL, DURATION, MIN_CONTRIBUTION)
+        factory.deploy(ethers.ZeroAddress, TITLE, GOAL, DURATION, MIN_CONTRIBUTION)
       ).to.be.revertedWithCustomError(factory, "InvalidOwner");
+    });
+
+    it("guarda el título", async function () {
+      const { crowdfunding } = await loadFixture(deployFixture);
+      expect(await crowdfunding.title()).to.equal(TITLE);
+    });
+
+    it("rechaza un título vacío", async function () {
+      const [owner] = await ethers.getSigners();
+      const factory = await ethers.getContractFactory("Crowdfunding");
+      await expect(factory.deploy(owner.address, "", GOAL, DURATION, 0)).to.be.revertedWithCustomError(
+        factory,
+        "EmptyTitle"
+      );
+    });
+
+    it("limita el título a 100 bytes, no a 100 caracteres", async function () {
+      const [owner] = await ethers.getSigners();
+      const factory = await ethers.getContractFactory("Crowdfunding");
+
+      // "ñ" ocupa 2 bytes en UTF-8
+      for (const title of ["a".repeat(100), "ñ".repeat(50)]) {
+        const campaign = await factory.deploy(owner.address, title, GOAL, DURATION, 0);
+        expect(await campaign.title()).to.equal(title);
+      }
+      for (const title of ["a".repeat(101), "ñ".repeat(51)]) {
+        await expect(factory.deploy(owner.address, title, GOAL, DURATION, 0)).to.be.revertedWithCustomError(
+          factory,
+          "TitleTooLong"
+        );
+      }
     });
 
     it("rechaza meta en cero", async function () {
       const [owner] = await ethers.getSigners();
       const factory = await ethers.getContractFactory("Crowdfunding");
-      await expect(factory.deploy(owner.address, 0, DURATION, 0)).to.be.revertedWithCustomError(
+      await expect(factory.deploy(owner.address, TITLE, 0, DURATION, 0)).to.be.revertedWithCustomError(
         factory,
         "GoalMustBePositive"
       );
@@ -51,7 +84,7 @@ describe("Crowdfunding", function () {
     it("rechaza duración en cero", async function () {
       const [owner] = await ethers.getSigners();
       const factory = await ethers.getContractFactory("Crowdfunding");
-      await expect(factory.deploy(owner.address, GOAL, 0, MIN_CONTRIBUTION)).to.be.revertedWithCustomError(
+      await expect(factory.deploy(owner.address, TITLE, GOAL, 0, MIN_CONTRIBUTION)).to.be.revertedWithCustomError(
         factory,
         "DurationMustBePositive"
       );
@@ -62,9 +95,9 @@ describe("Crowdfunding", function () {
       const factory = await ethers.getContractFactory("Crowdfunding");
       const max = 365 * 24 * 60 * 60;
 
-      await expect(factory.deploy(owner.address, GOAL, max, 0)).not.to.be.reverted;
+      await expect(factory.deploy(owner.address, TITLE, GOAL, max, 0)).not.to.be.reverted;
       for (const duration of [max + 1, ethers.MaxUint256]) {
-        await expect(factory.deploy(owner.address, GOAL, duration, 0)).to.be.revertedWithCustomError(
+        await expect(factory.deploy(owner.address, TITLE, GOAL, duration, 0)).to.be.revertedWithCustomError(
           factory,
           "DurationTooLong"
         );
@@ -74,7 +107,7 @@ describe("Crowdfunding", function () {
     it("rechaza un aporte mínimo mayor que la meta", async function () {
       const [owner] = await ethers.getSigners();
       const factory = await ethers.getContractFactory("Crowdfunding");
-      await expect(factory.deploy(owner.address, GOAL, DURATION, GOAL + 1n)).to.be.revertedWithCustomError(
+      await expect(factory.deploy(owner.address, TITLE, GOAL, DURATION, GOAL + 1n)).to.be.revertedWithCustomError(
         factory,
         "MinContributionTooHigh"
       );

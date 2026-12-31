@@ -18,29 +18,39 @@ contract CrowdfundingFactory {
     event CampaignCreated(
         address indexed campaign,
         address indexed owner,
+        string title,
         uint256 goal,
         uint256 deadline,
         uint256 minContribution
     );
 
     /// @notice Crea una campaña cuyo owner es quien llama a esta función
+    /// @param title Título público de la campaña (de 1 a 100 bytes)
     /// @param goalWei Meta de la campaña en wei
     /// @param durationSeconds Duración de la campaña en segundos
     /// @param minContributionWei Aporte mínimo aceptado en wei (0 = sin mínimo)
     /// @return campaign Campaña recién desplegada
     function createCampaign(
+        string calldata title,
         uint256 goalWei,
         uint256 durationSeconds,
         uint256 minContributionWei
     ) external returns (Crowdfunding campaign) {
         // Los parámetros se validan en el constructor de Crowdfunding
-        campaign = new Crowdfunding(msg.sender, goalWei, durationSeconds, minContributionWei);
+        campaign = new Crowdfunding(msg.sender, title, goalWei, durationSeconds, minContributionWei);
 
         _campaigns.push(campaign);
         _campaignsByOwner[msg.sender].push(campaign);
         isCampaign[address(campaign)] = true;
 
-        emit CampaignCreated(address(campaign), msg.sender, goalWei, campaign.deadline(), minContributionWei);
+        emit CampaignCreated(
+            address(campaign),
+            msg.sender,
+            title,
+            goalWei,
+            campaign.deadline(),
+            minContributionWei
+        );
     }
 
     /// @notice Cantidad total de campañas creadas

@@ -16,7 +16,7 @@ describe("Frontend", function () {
 
   async function deployFixture() {
     const [owner, backer, stranger] = await ethers.getSigners();
-    const campaign = await ethers.deployContract("Crowdfunding", [owner.address, GOAL, DURATION, 0]);
+    const campaign = await ethers.deployContract("Crowdfunding", [owner.address, "Título", GOAL, DURATION, 0]);
     return { campaign, owner, backer, stranger };
   }
 

@@ -10,7 +10,12 @@ async function main() {
   if (!signer) throw new Error("Falta SEPOLIA_PRIVATE_KEY en .env");
 
   const factory = await ethers.getContractAt("CrowdfundingFactory", factoryAddress);
-  const tx = await factory.createCampaign(ethers.parseEther("1"), 7 * 24 * 60 * 60, ethers.parseEther("0.01"));
+  const tx = await factory.createCampaign(
+    "Campaña de ejemplo",
+    ethers.parseEther("1"),
+    7 * 24 * 60 * 60,
+    ethers.parseEther("0.01")
+  );
   const receipt = await tx.wait();
 
   const event = receipt.logs.map((log) => factory.interface.parseLog(log)).find((log) => log?.name === "CampaignCreated");

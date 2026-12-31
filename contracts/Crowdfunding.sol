@@ -9,6 +9,8 @@ contract Crowdfunding {
     // ---------- Errores personalizados (más baratos en gas que strings) ----------
     error InvalidOwner();
     error InvalidRecipient();
+    error EmptyTitle();
+    error TitleTooLong();
     error GoalMustBePositive();
     error DurationMustBePositive();
     error DurationTooLong();
@@ -33,6 +35,12 @@ contract Crowdfunding {
 
     /// @notice Plazo del creador para retirar tras la fecha límite; luego los aportantes pueden recuperar su dinero
     uint256 public constant WITHDRAWAL_PERIOD = 30 days;
+
+    /// @notice Tamaño máximo del título en bytes (UTF-8: una tilde ocupa 2 y un emoji 4 o más)
+    uint256 public constant MAX_TITLE_BYTES = 100;
+
+    /// @notice Título de la campaña; no cambia tras crearla (un string no puede ser immutable)
+    string public title;
 
     address public immutable owner;
     uint256 public immutable goal;
@@ -59,11 +67,20 @@ contract Crowdfunding {
     }
 
     /// @param campaignOwner Creador de la campaña (explícito porque, desde la factory, msg.sender es la factory)
+    /// @param campaignTitle Título público de la campaña (de 1 a MAX_TITLE_BYTES bytes)
     /// @param goalWei Meta de la campaña en wei
     /// @param durationSeconds Duración de la campaña en segundos (máximo MAX_DURATION)
     /// @param minContributionWei Aporte mínimo aceptado en wei (0 = sin mínimo)
-    constructor(address campaignOwner, uint256 goalWei, uint256 durationSeconds, uint256 minContributionWei) {
+    constructor(
+        address campaignOwner,
+        string memory campaignTitle,
+        uint256 goalWei,
+        uint256 durationSeconds,
+        uint256 minContributionWei
+    ) {
         if (campaignOwner == address(0)) revert InvalidOwner();
+        if (bytes(campaignTitle).length == 0) revert EmptyTitle();
+        if (bytes(campaignTitle).length > MAX_TITLE_BYTES) revert TitleTooLong();
         if (goalWei == 0) revert GoalMustBePositive();
         if (durationSeconds == 0) revert DurationMustBePositive();
         if (durationSeconds > MAX_DURATION) revert DurationTooLong();
@@ -71,6 +88,7 @@ contract Crowdfunding {
         if (minContributionWei > goalWei) revert MinContributionTooHigh();
 
         owner = campaignOwner;
+        title = campaignTitle;
         goal = goalWei;
         deadline = block.timestamp + durationSeconds;
         withdrawalDeadline = block.timestamp + durationSeconds + WITHDRAWAL_PERIOD;
