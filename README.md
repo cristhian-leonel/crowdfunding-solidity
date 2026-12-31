@@ -26,7 +26,7 @@ Kickstarter-style crowdfunding on Ethereum:
 | Contract | Address | Verified source |
 |---|---|---|
 | `CrowdfundingFactory` | [`0xde100D4d8c5433A9e7d89aD1C8175673a74DF3C1`](https://sepolia.etherscan.io/address/0xde100D4d8c5433A9e7d89aD1C8175673a74DF3C1) | [Sourcify](https://repo.sourcify.dev/11155111/0xde100D4d8c5433A9e7d89aD1C8175673a74DF3C1) |
-| Sample campaign | [`0x8dF1C862cE760f383b684907dA9A1E719AB8559B`](https://sepolia.etherscan.io/address/0x8dF1C862cE760f383b684907dA9A1E719AB8559B) | [Sourcify](https://repo.sourcify.dev/11155111/0x8dF1C862cE760f383b684907dA9A1E719AB8559B) |
+| Sample campaign | [`0x71B6FF72d1fc8be259Eb84b51f70F2c094CCb0Aa`](https://sepolia.etherscan.io/address/0x71B6FF72d1fc8be259Eb84b51f70F2c094CCb0Aa) | [Sourcify](https://repo.sourcify.dev/11155111/0x71B6FF72d1fc8be259Eb84b51f70F2c094CCb0Aa) |
 
 ## Design
 
