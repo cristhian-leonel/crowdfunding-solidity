@@ -16,6 +16,13 @@ Contrato de financiamiento colectivo (tipo Kickstarter) en Ethereum:
 - Cualquiera puede **crear su propia campaña** desde la factory; cada una es un contrato independiente con sus propios fondos.
 - El creador puede **cancelar** la campaña antes de la fecha límite; los aportantes recuperan su dinero de inmediato.
 
+## Contratos en Sepolia
+
+| Contrato | Dirección | Código verificado |
+|---|---|---|
+| `CrowdfundingFactory` | [`0xde100D4d8c5433A9e7d89aD1C8175673a74DF3C1`](https://sepolia.etherscan.io/address/0xde100D4d8c5433A9e7d89aD1C8175673a74DF3C1) | [Sourcify](https://repo.sourcify.dev/11155111/0xde100D4d8c5433A9e7d89aD1C8175673a74DF3C1) |
+| Campaña de ejemplo | [`0x8dF1C862cE760f383b684907dA9A1E719AB8559B`](https://sepolia.etherscan.io/address/0x8dF1C862cE760f383b684907dA9A1E719AB8559B) | [Sourcify](https://repo.sourcify.dev/11155111/0x8dF1C862cE760f383b684907dA9A1E719AB8559B) |
+
 ## Conceptos aplicados
 
 | Concepto | Dónde |
@@ -128,7 +135,7 @@ scripts/create-campaign.js          # crea una campaña de ejemplo
 
 ## Próximos pasos
 
-- [ ] Desplegar y verificar en la testnet Sepolia
+- [x] Desplegar y verificar en la testnet Sepolia
 - [x] Soportar varias campañas (factory)
 - [ ] Aceptar tokens ERC-20 además de ETH
 - [x] Frontend con ethers.js

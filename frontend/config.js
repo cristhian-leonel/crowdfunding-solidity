@@ -11,7 +11,7 @@ const NETWORKS = {
     name: "Sepolia",
     chainId: 11155111,
     rpcUrl: "https://ethereum-sepolia-rpc.publicnode.com",
-    factory: null, // Completar tras desplegar con scripts/deploy.js
+    factory: "0xde100D4d8c5433A9e7d89aD1C8175673a74DF3C1",
     explorer: "https://sepolia.etherscan.io",
   },
 };
