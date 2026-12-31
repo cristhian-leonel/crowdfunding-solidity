@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Crowdfunding en Ethereum</title>
+    <meta name="description" content="Crea campañas y aporta ETH con reembolsos garantizados por contrato." />
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="style.css" />
+    <!-- integrity: el navegador rechaza la librería si el CDN entrega otro contenido -->
+    <script
+      defer
+      src="https://cdn.jsdelivr.net/npm/ethers@6.17.0/dist/ethers.umd.min.js"
+      integrity="sha384-lApM4ELRuFNT7NgNqnXB2zFWgSDdhVvmnOHov2DPJz/2zuNpZImXBeklFr18ilvi"
+      crossorigin="anonymous"
+    ></script>
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <header class="top">
+      <strong>Crowdfunding</strong>
+      <span id="network" class="muted"></span>
+      <button id="connect" type="button">Conectar wallet</button>
+    </header>
+
+    <main>
+      <section aria-labelledby="campaigns-title">
+        <div class="section-head">
+          <h1 id="campaigns-title">Campañas</h1>
+          <select id="filter" aria-label="Filtrar campañas">
+            <option value="all">Todas</option>
+            <option value="mine">Creadas por mí</option>
+          </select>
+          <button id="refresh" type="button" class="quiet">Actualizar</button>
+        </div>
+        <p id="list-message" class="muted" role="status"></p>
+        <div id="campaigns"></div>
+        <button id="more" type="button" class="quiet" hidden>Ver más</button>
+      </section>
+
+      <aside aria-labelledby="create-title">
+        <h2 id="create-title">Crear campaña</h2>
+        <form id="create">
+          <label>Meta (ETH) <input name="goal" inputmode="decimal" placeholder="1.5" required /></label>
+          <label>Duración (días) <input name="days" type="number" min="1" max="365" value="30" required /></label>
+          <label>Aporte mínimo (ETH) <input name="min" inputmode="decimal" placeholder="Sin mínimo" /></label>
+          <button type="submit">Crear campaña</button>
+        </form>
+        <p class="muted">
+          Si no se alcanza la meta, o el creador no retira en 30 días, cada aportante puede recuperar su dinero.
+        </p>
+      </aside>
+    </main>
+
+    <p id="toast" role="status" hidden></p>
+  </body>
+</html>

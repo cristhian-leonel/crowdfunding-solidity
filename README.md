@@ -76,6 +76,20 @@ FACTORY_ADDRESS=0x... npx hardhat run scripts/create-campaign.js --network local
 $env:FACTORY_ADDRESS="0x..."; npx hardhat run scripts/create-campaign.js --network localhost
 ```
 
+## Frontend
+
+Página estática con ethers.js, sin paso de compilación. Permite ver campañas sin wallet y, con MetaMask, crear, aportar, retirar, cancelar y recuperar aportes.
+
+Con el nodo local corriendo y la factory desplegada (pasos anteriores):
+
+```bash
+npx serve frontend
+```
+
+Para usar MetaMask en local, importa una de las cuentas de prueba que imprime `npx hardhat node`. Esas claves son públicas: nunca les envíes fondos reales.
+
+La red y la dirección de la factory se configuran en `frontend/config.js`. En `localhost` se usa Hardhat; agrega `?network=sepolia` a la URL para usar Sepolia.
+
 ## Despliegue en Sepolia
 
 Necesitas una wallet solo para pruebas con ETH de Sepolia, una URL RPC y una API key de Etherscan. Copia `.env.example` como `.env` y completa los valores.
@@ -93,7 +107,7 @@ npx hardhat verify --network sepolia <DIRECCION_FACTORY>
 
 ## Tests
 
-53 tests con Mocha + Chai cubren la factory, despliegue, aportes, retiro, plazo de retiro, reembolsos, cancelación, control de acceso, un ataque de reentrancy y casos límite de tiempo (`time.increase`).
+58 tests con Mocha + Chai cubren la factory, despliegue, aportes, retiro, plazo de retiro, reembolsos, cancelación, control de acceso, un ataque de reentrancy y casos límite de tiempo (`time.increase`). También comprueban que el frontend ofrezca exactamente las acciones que el contrato acepta en cada estado.
 
 ## Estructura
 
@@ -103,6 +117,8 @@ contracts/CrowdfundingFactory.sol   # crea y registra campañas
 contracts/mocks/                    # contratos auxiliares solo para tests
 test/Crowdfunding.test.js           # tests de la campaña
 test/CrowdfundingFactory.test.js    # tests de la factory
+test/frontend.test.js               # la interfaz y el contrato siguen las mismas reglas
+frontend/                           # interfaz web con ethers.js
 scripts/check-setup.js              # comprueba la configuración antes de desplegar
 scripts/deploy.js                   # despliega la factory
 scripts/create-campaign.js          # crea una campaña de ejemplo
@@ -114,7 +130,7 @@ scripts/create-campaign.js          # crea una campaña de ejemplo
 - [ ] Desplegar y verificar en la testnet Sepolia
 - [x] Soportar varias campañas (factory)
 - [ ] Aceptar tokens ERC-20 además de ETH
-- [ ] Frontend con ethers.js
+- [x] Frontend con ethers.js
 
 ## Licencia
 
