@@ -1,0 +1,5 @@
+{
+  "compile_force_framework": "hardhat",
+  "filter_paths": "node_modules|contracts/mocks",
+  "fail_on": "medium"
+}
